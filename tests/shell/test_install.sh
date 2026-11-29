@@ -182,4 +182,31 @@ if (( rc == 0 )); then pass "a missing omarchy does not abort the install"; else
 assert_contains "$OUT" "Done!" "the install still reaches its summary without omarchy"
 assert_not_contains "$OUT" "Installed theme-set hook" "no hook is reported installed when omarchy is absent"
 
+# ── a HOME that makes `find` outrun `head` must not abort the install ──────
+# `find "$HOME" -name '*.kdbx' ... | head -1` under `set -o pipefail`: head exits as soon as
+# it has its line, find's next write raises SIGPIPE, the pipeline reports 141, and `set -e`
+# ends the install right there — every step after the scan is skipped. A HOME whose `find`
+# output is larger than a single write — what a HOME containing a KeePassXC source build
+# looks like, and what the sandbox below reproduces.
+manyhome="$TMP/home-many-kdbx"
+mkdir -p "$manyhome"
+long="keepass-database-with-a-rather-long-file-name-so-the-paths-fill-several-writes"
+for i in $(seq 1 200); do
+  : > "$manyhome/$long-$(printf '%03d' "$i").kdbx"
+done
+kdbx_bytes="$(find "$manyhome" -name '*.kdbx' | wc -c)"
+if (( kdbx_bytes > 16384 )); then
+  pass "the sandbox HOME is big enough to outrun head ($kdbx_bytes bytes of .kdbx paths)"
+else
+  fail "the sandbox HOME is big enough to outrun head (only $kdbx_bytes bytes)"
+fi
+reset
+env HOME="$manyhome" XDG_CONFIG_HOME="$CONFIG" PATH="$BIN:$ORIG_PATH" STUB_LOG="$LOG" \
+  HYPRLAND_INSTANCE_SIGNATURE= STUB_KEEPASS_INSTALLED=0 STUB_REMOVE_RC=0 \
+  STUB_PKG_KEEPASSXC_RC=0 STUB_THEME= bash "$INSTALL" >"$OUT" 2>&1
+rc=$?
+if (( rc == 0 )); then pass "many .kdbx files do not abort the install"; else fail "many .kdbx files must not abort the install (got $rc)"; fi
+assert_contains "$OUT" "Found database:" "the database scan still reports what it found"
+assert_contains "$OUT" "Done!" "the install reaches its summary with many .kdbx files"
+
 exit "$FAIL"
