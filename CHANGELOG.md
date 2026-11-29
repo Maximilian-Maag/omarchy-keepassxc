@@ -2,6 +2,20 @@
 
 All notable changes to omarchy-keepassxc are documented here.
 
+## [1.3.3] — 2026-11-29
+
+### Fixed
+- **`install.sh` stopped after its first step on a HOME with more than a couple of `.kdbx`
+  files.** The database scan ran `find "$HOME" … | head -1`. Under `set -o pipefail` the
+  `head` that exits as soon as it has its line turns `find`'s next write into a SIGPIPE, the
+  pipeline reports 141, and `set -e` ended the install right there: steps 3 to 7 — pynacl,
+  autostart, the keybindings, the theme — never ran, and the run that did happen looked
+  successful up to that point. A HOME holding a KeePassXC source build (whose test data alone
+  is 60-odd `.kdbx` files) triggers it every time. The scan now uses `find -print -quit`, and
+  the mono-orphan gate no longer pipes `pacman -Qdtq` into `grep -q` for the same reason. A
+  shell regression test builds a HOME whose matching paths exceed one write and asserts the
+  install still reaches its summary.
+
 ## [1.3.2] — 2026-11-02
 
 ### Added

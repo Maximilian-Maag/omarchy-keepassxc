@@ -122,7 +122,7 @@ if pacman -Qi keepass &>/dev/null; then
   # mono is KeePass2's runtime. Remove it too — but only when it is now an
   # orphan (nothing else depends on it, and it was not installed explicitly),
   # so a mono the user actually wants is never touched.
-  if pacman -Qi mono &>/dev/null && pacman -Qdtq 2>/dev/null | grep -qx mono; then
+  if pacman -Qi mono &>/dev/null && grep -qx mono <<<"$(pacman -Qdtq 2>/dev/null)"; then
     removed_mono=false
     if [[ $EUID -eq 0 ]]; then
       if pacman -Rns --noconfirm mono 2>/dev/null; then removed_mono=true; fi
@@ -145,7 +145,12 @@ fi
 # ── 2. Open existing database in KeePassXC ────────────────────────────────────
 # If user has a .kdbx file that was used with KeePass2, KeePassXC reads the
 # same format — no migration needed. Just open it.
-KDBX=$(find "$HOME" -name "*.kdbx" -not -path "*/\.Trash/*" 2>/dev/null | head -1)
+#
+# `-print -quit` rather than `| head -1`: under `set -o pipefail`, head exits as soon as it has
+# its line, find's next write raises SIGPIPE, and the pipeline reports 141 — which `set -e`
+# turns into an abort right here, skipping every step below. A HOME whose matching paths need
+# more than one write (a KeePassXC source build in ~/.cache, say) hits it every time.
+KDBX="$(find "$HOME" -name '*.kdbx' -not -path '*/.Trash/*' -print -quit 2>/dev/null)"
 if [[ -n "$KDBX" ]]; then
   echo "  Found database: $KDBX"
   echo "  KeePassXC reads KeePass2 .kdbx files directly — no migration needed."
